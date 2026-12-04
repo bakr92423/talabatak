@@ -40,58 +40,27 @@ const getStores = async (req, res) => {
     const query = req.query
     let limit = parseInt(query.limit) || 20
     let page = parseInt(query.page) || 1
-    let skip = (page - 1) * limit
+    // لو الفرونت بعت skip مباشرة زي ?skip=1 استخدمه، لو بعت page احسبها
+    let skip = query.skip !== undefined ? parseInt(query.skip) || 0 : (page - 1) * limit
 
-    const isStoreOpenNow = (store) => {
-      if (!store.openingTime || !store.closingTime) return true
-      const toMinutes = (time) => {
-        const [h, m] = time.split(':').map(Number)
-        return h * 60 + (m || 0)
-      }
-      const nowCairo=new Date().toLocaleString("en-US",{timeZone:`Africa/Cairo`})
-      const now = new Date(nowCairo)
-      const nowMinutes = now.getHours() * 60 + now.getMinutes()
-      const open = toMinutes(store.openingTime)
-      const close = toMinutes(store.closingTime)
-      console.log(store.name,"now",nowMinutes,"open",open,"close",close);
-      
-      if (close < open) {
-        return nowMinutes >= open || nowMinutes <= close
-      }
-      return nowMinutes >= open && nowMinutes <= close
-    }
-
+    // مفيش فلترة على isOpen ولا على الوقت هنا
+    // بنرجع كل المتاجر النشطة، والمغلق الفرونت هيعرضه عليه "مغلق"
     const filter = {}
-    if (query.showAll !== 'true') {
-      filter.isActive = true
-      filter.isOpen = true
-    }
+    filter.isActive = true
 
     if (query.keyword) {
       filter.name = { $regex: query.keyword, $options: 'i' }
     }
 
-    // if (query.typeStore || query.type) {
-    //   filter.typeStore = query.typeStore
-    //    const stores = await STORE.find(filter).limit(limit).skip(skip)
-    // }
-
     const typeValue = query.type || query.typeStore
-if (typeValue) {
-  // دور في جدول الانواع بالـ slug
-  const typeDoc = await TypeStoreSchema.findOne({ slug: typeValue })
-  // لو لقيته خد الاسم العربي، لو ملقيتوش استخدم اللي جاي زي ما هو
-  filter.typeStore = typeDoc ? typeDoc.name : typeValue
-}
+    if (typeValue) {
+      const typeDoc = await TypeStoreSchema.findOne({ slug: typeValue })
+      filter.typeStore = typeDoc ? typeDoc.name : typeValue
+    }
 
     const stores = await STORE.find(filter).limit(limit).skip(skip)
 
-    let finalStores = stores
-    if (query.showAll !== 'true') {
-      finalStores = stores.filter(isStoreOpenNow)
-    }
-
-    res.json({ result: finalStores.length, data: finalStores })
+    res.json({ result: stores.length, data: stores })
   } catch (error) {
     console.log(error)
     res.status(500).json({ msg: "خطأ في جلب المتجر" })
