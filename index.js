@@ -34,7 +34,7 @@ app.use("/api/product",PRODUCT)
 app.use("/api/order",ORDER)
 app.use("/api/register",REGISTER)
 app.use("/api/ads",ADS)
-app.use("/api/pilot-token", PILOTTOKEN);
+app.use("/api/pilot", PILOTTOKEN);
 app.use('/api/upload',UPLOAD)
 
 
