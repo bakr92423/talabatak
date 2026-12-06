@@ -1,7 +1,44 @@
-const ORDER=require("../../Schema/AdminPages/OrdersSchema")
-const USER=require("../../Schema/SuperAdminPages/UserSchema")
-// عدل المسار ده على حسب مكان ملف المنتج عندك
-const PRODUCT=require("../../Schema/AdminPages/ProductSchema")
+const ORDER = require("../../Schema/AdminPages/OrdersSchema")
+const USER = require("../../Schema/SuperAdminPages/UserSchema")
+const PRODUCT = require("../../Schema/AdminPages/ProductSchema")
+// عدل المسار ده على حسب مكان ملف PilotToken عندك
+const PilotToken = require("../../Schema/AdminPages/PilotTokenSchema")
+const { admin, isInitialized } = require("../../firebaseAdmin")
+
+// ============ دالة بتبعت إشعار لكل الطيارين ============
+const sendNotificationToPilots = async (order) => {
+  try {
+    if (!isInitialized) {
+      console.log("⚠️ Firebase مش متظبط، مش هبعت إشعار");
+      return;
+    }
+
+    const tokens = await PilotToken.find();
+    if (tokens.length === 0) {
+      console.log("⚠️ مفيش طيارين متسجلين");
+      return;
+    }
+
+    const tokenList = tokens.map(t => t.token).filter(Boolean);
+
+    const message = {
+      notification: {
+        title: "أوردر جديد 🔔",
+        body: `فيه أوردر جديد من ${order.customerName || "عميل"} - ${order.totalOrder} ج`
+      },
+      data: {
+        orderId: order._id.toString(),
+        type: "new_order"
+      },
+      tokens: tokenList
+    };
+
+    const response = await admin.messaging().sendEachForMulticast(message);
+    console.log(`✅ اتبعت لـ ${response.successCount} طيار، وفشل ${response.failureCount}`);
+  } catch (err) {
+    console.log("Error sending notification:", err.message);
+  }
+};
 
 const addOrder = async (req, res) => {
     try {
@@ -9,7 +46,6 @@ const addOrder = async (req, res) => {
         
         const { orderItems, deliveryFee } = req.body
 
-        // هنبني الـ orderItems من جديد بسعر موثوق من الداتابيز
         const fixedItems = []
         let subtotal = 0
 
@@ -21,7 +57,6 @@ const addOrder = async (req, res) => {
             let unitPrice = Number(item.price)
             let finalName = product.name
 
-            // لو فيه حجم، هات سعره من variants بتاع المنتج
             if (size && product.variants && product.variants.length > 0) {
                 const variant = product.variants.find(v => v.size === size)
                 if (variant) {
@@ -29,7 +64,6 @@ const addOrder = async (req, res) => {
                     finalName = `${product.name} - ${size}`
                 }
             } else {
-                // منتج عادي من غير أحجام
                 unitPrice = Number(product.priceAfterDiscount || product.price || item.price)
             }
 
@@ -50,12 +84,10 @@ const addOrder = async (req, res) => {
             return res.json({ msg: "السلة فاضية" })
         }
 
-        // لو مفيش يوزر، امسحه خالص عشان المونجو ميرفضش الاوردر
         const bodyData = { ...req.body };
         if (!bodyData.user) {
             delete bodyData.user;
         }
-        // احفظ الاسم اللي جاي من الواجهة
         bodyData.customerName = bodyData.customerName || bodyData.name || "ضيف";
 
         const newOrder = ORDER({
@@ -65,6 +97,9 @@ const addOrder = async (req, res) => {
         })
         await newOrder.save()
 
+        // 🔔 ابعت إشعار لكل الطيارين - مش هنستنى، عشان منأخرش الرد على العميل
+        sendNotificationToPilots(newOrder).catch(e => console.log(e));
+
         res.json({ msg: "تم اضافة طلبك", data: newOrder })
 
     } catch (error) {
@@ -73,26 +108,20 @@ const addOrder = async (req, res) => {
     }
 }
 
+// ... باقي الدوال بتاعتك زي ما هي من غير تغيير ...
 const getOrders = async (req, res) => {
   try {
     if (req.params.id) {
       const id = req.params.id
       const user = await USER.findById(id)
-
       if (!user || !user.store) {
         return res.json({ msg: "لا يوجد طلبات", data: [] })
       }
-
       const storeId = user.store
-
-      // --- فلتر اليوم بس ---
       const startOfDay = new Date()
       startOfDay.setHours(0, 0, 0, 0)
-
       const endOfDay = new Date()
       endOfDay.setHours(23, 59, 59, 999)
-      // ---------------------
-
       const orders = await ORDER.find({
         store: storeId,
         createdAt: { $gte: startOfDay, $lte: endOfDay }
@@ -100,10 +129,8 @@ const getOrders = async (req, res) => {
         .populate("store")
         .populate("orderItems.product")
         .sort({ createdAt: -1 })
-
       res.json({ result: orders.length, data: orders })
     } else {
-
       let {from,to}=req.query
       let startDate;
       let endDate;
@@ -125,7 +152,6 @@ const getOrders = async (req, res) => {
       const filter={
         createdAt:{$gte:startDate,$lte:endDate}
       }
-      // دي بتاعة السوبر أدمن، سيبها زي ما هي بتجيب الكل
       const orders = await ORDER.find(filter)
         .populate("store")
         .populate("orderItems.product")
@@ -137,7 +163,6 @@ const getOrders = async (req, res) => {
   }
 }
 const getOrder=async(req,res)=>{
-
  try{
      const id=req.params.id
     const order=await ORDER.findById(id).populate("orderItems.product")
@@ -145,14 +170,11 @@ const getOrder=async(req,res)=>{
         return res.json({msg:"الطلب غير موجود"})
     }
     res.json({data:order})
-
     }catch(error){
         res.json("خطأ اثناء جلب البيانات")
     }
-   
 }
 const updateOrder=async(req,res)=>{
-
  try{
      const id=req.params.id
     const order=await ORDER.findById(id)
@@ -161,14 +183,11 @@ const updateOrder=async(req,res)=>{
     }
     const updatedOrder=await ORDER.findOneAndUpdate({_id:id},{$set:{...req.body}})
     res.json({msg:"تم تحديث طلبك",data:updatedOrder})
-
     }catch(error){
         res.json("خطأ اثناء تحديث البيانات")
     }
-   
 }
 const deleteOrder=async(req,res)=>{
-
  try{
      const id=req.params.id
     const order=await ORDER.findById(id)
@@ -177,39 +196,27 @@ const deleteOrder=async(req,res)=>{
     }
       await ORDER.findByIdAndDelete(id)
     res.json({msg:"تم حذف طلبك"})
-
     }catch(error){
         res.json("خطأ اثناء حذف البيانات")
     }
-   
 }
-
 const myOrders=async(req,res)=>{
 try{
     const id=req.params.id
-    console.log(id,"idd");
-
-    
     const orders= await ORDER.find({user:id})
       res.json({result:orders.length,data:orders})
-
     }catch(error){
         res.json("خطأ اثناء جلب البيانات")
     }
-    
 }
-
 const lockOrder = async (req, res) => {
   try {
     const { pilotId } = req.body
     const order = await ORDER.findById(req.params.id)
     if (!order) return res.status(404).json({ message: 'الطلب مش موجود' })
-
-    // لو مقفول عند طيار تاني، ارفض
     if (order.lockedBy && order.lockedBy.toString() !== pilotId) {
       return res.status(400).json({ message: 'الأوردر مفتوح عند طيار تاني' })
     }
-
     order.lockedBy = pilotId
     order.lockedAt = new Date()
     await order.save()
@@ -218,15 +225,11 @@ const lockOrder = async (req, res) => {
     res.status(500).json({ message: e.message })
   }
 }
-
-// ✅ 2- خروج من الطلب = فك القفل ويرجع للكل
 const unlockOrder = async (req, res) => {
   try {
     const { pilotId } = req.body
     const order = await ORDER.findById(req.params.id)
     if (!order) return res.status(404).json({ message: 'الطلب مش موجود' })
-
-    // فك القفل بس لو هو نفس الطيار اللي قافله
     if (order.lockedBy && order.lockedBy.toString() === pilotId) {
       order.lockedBy = null
       order.lockedAt = null
@@ -237,15 +240,11 @@ const unlockOrder = async (req, res) => {
     res.status(500).json({ message: e.message })
   }
 }
-
-// ✅ 3- استلام الطلب = يروح للمطعم + يثبت الطيار
 const acceptOrder = async (req, res) => {
   try {
     const { pilotId } = req.body
-    
     const order = await ORDER.findById(req.params.id)
     if (!order) return res.status(404).json({ message: 'الطلب مش موجود' })
-
     order.status = 'accepted'
     order.delivery = pilotId
     order.lockedBy = pilotId
@@ -256,8 +255,6 @@ const acceptOrder = async (req, res) => {
     res.status(500).json({ message: e.message })
   }
 }
-
-// ✅ 4- تغيير الحالة بعد كده
 const updateOrderStatus = async (req, res) => {
   try {
     const { status } = req.body
@@ -271,37 +268,32 @@ const updateOrderStatus = async (req, res) => {
     res.status(500).json({ message: e.message })
   }
 }
-
 const getPreviousOrdersForDelivery = async (req, res) => {
   try {
-    const pilotId = req.params.id // نفس طريقة myOrders بتاعتك
+    const pilotId = req.params.id
     const orders = await ORDER.find({ 
       delivery: pilotId,
-      status: { $in: ["accepted","delivered", "completed", "done"] } // الطلب اللي اتسلم خلاص
+      status: { $in: ["accepted","delivered", "completed", "done"] }
     })
     .populate("store")
     .populate("orderItems.product")
     .sort({ createdAt: -1 })
-
     res.json({ result: orders.length, data: orders })
   } catch (error) {
     console.log(error)
     res.json("خطأ اثناء جلب الطلبات السابقة")
   }
 }
-
-// ولو عايز الطلبات الحالية بتاعة الطيار ده بس - اللي قبلها - ضيف دي كمان:
 const getCurrentOrdersForDelivery = async (req, res) => {
   try {
     const pilotId = req.params.id
     const orders = await ORDER.find({ 
       delivery: pilotId,
-      status: { $in: ["accepted", "onDelivery", "preparing"] } // لسه مخلصش
+      status: { $in: ["accepted", "onDelivery", "preparing"] }
     })
     .populate("store")
     .populate("orderItems.product")
     .sort({ createdAt: -1 })
-
     res.json({ result: orders.length, data: orders })
   } catch (error) {
     console.log(error)

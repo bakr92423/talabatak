@@ -10,6 +10,7 @@ const PRODUCT=require("./Route/AdminRoute/ProductRoute")
 const CATEGORY=require("./Route/AdminRoute/CategoryRoute")
 const ORDER=require("./Route/AdminRoute/OrdersRoute")
 const REGISTER=require("./Route/AdminRoute/RegisterRoute")
+const PILOTTOKEN=require("./Route/AdminRoute/PilotTokenRoute")
 const ADS=require("./Route/SuperAdminPages/AdsRoute")
 
 
@@ -33,6 +34,7 @@ app.use("/api/product",PRODUCT)
 app.use("/api/order",ORDER)
 app.use("/api/register",REGISTER)
 app.use("/api/ads",ADS)
+app.use("/api/pilot-token", PILOTTOKEN);
 app.use('/api/upload',UPLOAD)
 
 
