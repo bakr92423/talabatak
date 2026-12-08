@@ -98,10 +98,8 @@ const addOrder = async (req, res) => {
             orderItems: fixedItems,
             totalOrder: subtotal + Number(deliveryFee || 0)
         })
-        await newOrder.save()
-
-        // 🔔 ابعت إشعار لكل الطيارين - مش هنستنى، عشان منأخرش الرد على العميل
-        sendNotificationToPilots(newOrder).catch(e => console.log(e));
+        await newOrder.save()// 🔔 استنى الإشعار يتبعت الأول
+await sendNotificationToPilots(newOrder);
 
         res.json({ msg: "تم اضافة طلبك", data: newOrder })
 
