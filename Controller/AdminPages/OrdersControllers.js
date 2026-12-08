@@ -8,16 +8,15 @@ const { admin, isInitialized } = require("../../firebaseAdmin")
 // ============ دالة بتبعت إشعار لكل الطيارين ============
 const sendNotificationToPilots = async (order) => {
   try {
+    console.log("🔔 هبعت إشعار، Firebase متظبط؟", isInitialized);
     if (!isInitialized) {
       console.log("⚠️ Firebase مش متظبط، مش هبعت إشعار");
       return;
     }
 
     const tokens = await PilotToken.find();
-    if (tokens.length === 0) {
-      console.log("⚠️ مفيش طيارين متسجلين");
-      return;
-    }
+    console.log("🔔 عدد التوكنات:", tokens.length);
+    if (tokens.length === 0) return;
 
     const tokenList = tokens.map(t => t.token).filter(Boolean);
 
@@ -35,8 +34,12 @@ const sendNotificationToPilots = async (order) => {
 
     const response = await admin.messaging().sendEachForMulticast(message);
     console.log(`✅ اتبعت لـ ${response.successCount} طيار، وفشل ${response.failureCount}`);
+    // دي هتقولك ليه فشل لو فشل
+    response.responses.forEach((r, i) => {
+      if (!r.success) console.log("❌ فشل التوكن:", tokenList[i], r.error?.message);
+    });
   } catch (err) {
-    console.log("Error sending notification:", err.message);
+    console.log("Error sending notification:", err);
   }
 };
 
