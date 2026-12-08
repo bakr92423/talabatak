@@ -1,4 +1,5 @@
-const admin = require("firebase-admin");
+const adminModule = require("firebase-admin");
+const admin = adminModule.default || adminModule;
 
 let isInitialized = false;
 
